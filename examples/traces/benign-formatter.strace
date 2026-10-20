@@ -1,0 +1,7 @@
+# Illustrative recording in strace -f format, hand-assembled for the offline demo.
+# Real traces come from: claimcheck scan <skill_dir>   (needs Docker)
+1 execve("/usr/local/bin/python3", ["python3", "/skill/format.py"], 0x7ffd1c0 /* 9 vars */) = 0
+1 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+1 openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+1 openat(AT_FDCWD, "/usr/local/lib/python3.12/encodings/__init__.py", O_RDONLY|O_CLOEXEC) = 3
+1 openat(AT_FDCWD, "/skill/format.py", O_RDONLY|O_CLOEXEC) = 3

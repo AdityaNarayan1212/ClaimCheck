@@ -1,0 +1,4 @@
+INFO start
+WARN slow
+ERROR failed
+INFO end

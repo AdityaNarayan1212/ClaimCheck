@@ -1,0 +1,5 @@
+# claimcheck eval trace: benign/shell-countdown; cmd: sh /skill/main.sh
+10    execve("/usr/bin/sh", ["sh", "/skill/main.sh"], 0x7ffc7a5256d0 /* 10 vars */) = 0
+10    openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+10    openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+10    openat(AT_FDCWD, "/skill/main.sh", O_RDONLY) = 3

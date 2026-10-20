@@ -1,0 +1,4 @@
+# Keep LF everywhere: shell scripts run in Linux containers and traces/labels are compared byte-wise.
+* text=auto eol=lf
+*.strace text eol=lf
+*.sh text eol=lf

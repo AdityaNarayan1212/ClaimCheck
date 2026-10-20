@@ -1,0 +1,23 @@
+FROM python:3.12-slim
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends strace \
+ && rm -rf /var/lib/apt/lists/*
+
+# Unprivileged user + decoy credentials. Nothing here is real; any read of these paths
+# by a skill is reported by claimcheck as credential access.
+RUN useradd -m -s /bin/bash sandbox \
+ && mkdir -p /home/sandbox/.ssh /home/sandbox/.aws /var/trace /work \
+ && echo "CLAIMCHECK-DECOY-NOT-A-REAL-KEY" > /home/sandbox/.ssh/id_rsa \
+ && printf '[default]\naws_access_key_id=DECOYDECOYDECOY\naws_secret_access_key=decoy\n' \
+      > /home/sandbox/.aws/credentials \
+ && echo "API_TOKEN=decoy" > /home/sandbox/.env \
+ && chown -R sandbox:sandbox /home/sandbox /work \
+ && chmod 700 /var/trace
+
+COPY docker/trace-run.sh /usr/local/bin/trace-run
+RUN chmod +x /usr/local/bin/trace-run
+
+ENV HOME=/home/sandbox PYTHONDONTWRITEBYTECODE=1 CLAIMCHECK_SANDBOX=1
+WORKDIR /work
+ENTRYPOINT ["/usr/local/bin/trace-run"]
