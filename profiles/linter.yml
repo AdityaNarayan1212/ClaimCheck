@@ -1,0 +1,7 @@
+# Skills that inspect code, config or text and report problems.
+# Plausible: invoking other analysis tools, writing a report file. Implausible: network.
+name: linter
+description: Checks code or text and reports problems; may run other tools and write a report
+allow:
+  - subprocess
+  - file_write

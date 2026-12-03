@@ -1,0 +1,7 @@
+# Skills that wrap command line tools: git helpers, build runners, directory listers.
+# Plausible: running other programs, writing files. Implausible: network access of its own.
+name: devtool-wrapper
+description: Wraps command line tools; may run other programs and write files
+allow:
+  - subprocess
+  - file_write

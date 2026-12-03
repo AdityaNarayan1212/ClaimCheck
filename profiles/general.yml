@@ -1,0 +1,9 @@
+# Explicit "no restrictions" profile for skills that genuinely combine capabilities
+# (for example a sync tool). Using it is a conscious decision by the reviewer, so every
+# declared capability is still listed for review as CA101 / CA102 when observed.
+name: general
+description: General purpose; any declared capability is plausible
+allow:
+  - network
+  - file_write
+  - subprocess

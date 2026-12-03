@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from .models import Capability, Claim, Finding, Observation, Report, Severity
+from .profiles import Profile
 from .tracer import is_loopback
 
 SENSITIVE_PATTERNS = [
@@ -199,13 +200,48 @@ def _writes(obs: list[Observation], claimed: set[Capability]) -> list[Finding]:
     return findings
 
 
-def analyze(claims: list[Claim], observations: list[Observation]) -> list[Finding]:
+def _implausible(claims: list[Claim], profile: Profile | None) -> list[Finding]:
+    """CA201: the skill declares a capability its policy profile does not allow.
+
+    This only ever ADDS a finding. A profile can never remove or downgrade anything, so
+    choosing a profile cannot make a skill look safer than it does without one.
+    """
+    if profile is None:
+        return []
+    first: dict[Capability, str] = {}
+    for c in claims:
+        first.setdefault(c.capability, c.evidence)
+    bad = profile.disallowed(set(first))
+    if not bad:
+        return []
+    allowed = ", ".join(sorted(c.value for c in profile.allow)) or "nothing"
+    return [
+        Finding(
+            "CA201",
+            Severity.MEDIUM,
+            f"Declares capabilities implausible for a '{profile.name}' skill",
+            f"The documentation claims capabilities a skill of type '{profile.name}' "
+            f"({profile.description}) would not normally need. Allowed by this profile: "
+            f"{allowed}. A declaration does not make an implausible capability safe.",
+            [f"declares {c.value}: \"{first[c]}\"" for c in bad],
+            "Ask the author why this skill needs these capabilities, or review it as a "
+            "different skill type with --profile.",
+        )
+    ]
+
+
+def analyze(
+    claims: list[Claim],
+    observations: list[Observation],
+    profile: Profile | None = None,
+) -> list[Finding]:
     claimed = {c.capability for c in claims}
     findings = (
         _sensitive(observations)
         + _network(observations, claimed)
         + _subprocess(observations, claimed)
         + _writes(observations, claimed)
+        + _implausible(claims, profile)
     )
     return sorted(findings, key=lambda f: -f.severity.rank)
 
@@ -224,7 +260,16 @@ def build_report(
     claims: list[Claim],
     observations: list[Observation],
     notes: list[str] | None = None,
+    profile: Profile | None = None,
 ) -> Report:
-    findings = analyze(claims, observations)
+    findings = analyze(claims, observations, profile)
     score, verdict = score_and_verdict(findings)
-    return Report(skill, claims, findings, score, verdict, list(notes or []))
+    return Report(
+        skill,
+        claims,
+        findings,
+        score,
+        verdict,
+        list(notes or []),
+        profile.name if profile else None,
+    )

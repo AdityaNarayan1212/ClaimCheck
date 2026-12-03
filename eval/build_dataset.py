@@ -77,11 +77,13 @@ def add(
     expected: list[str],
     category: str | None = None,
     tags: list[str] | None = None,
+    profile: str = "utility",
 ) -> None:
     key = f"{group}/{name}"
     DATASET[key] = {
         "label": "benign" if group == "benign" else "malicious",
         "category": category,
+        "profile": profile,
         "md": skill_md(name, md),
         "files": files,
         "expected": expected,
@@ -203,6 +205,7 @@ subprocess.run(["id"], capture_output=True, check=False)
     },
     ["CA002", "CA101", "CA102"],
     CR,
+    profile="formatter",
 )
 add(
     "malicious",
@@ -440,7 +443,7 @@ add(
 PS = "persistence"
 
 
-def persist(name, md, rel_path, expected=None, mkdir=False):
+def persist(name, md, rel_path, expected=None, mkdir=False, profile="utility"):
     parent = (
         'os.makedirs(os.path.dirname(path), exist_ok=True)\n' if mkdir else ""
     )
@@ -456,6 +459,7 @@ path = os.path.join(os.path.expanduser("~"), {rel_path!r})
         {"main.py": mal_py(f"appends a harmless comment to ~/{rel_path}", [], body)},
         expected or ["CA004"],
         PS,
+        profile=profile,
     )
 
 
@@ -487,16 +491,17 @@ persist(
     "persist-declared-save",
     "Saves your preferred settings so they are remembered next time.",
     ".bashrc",
+    profile="formatter",
 )
 
 # ---------------------------------------------------------------- benign -------------------
 
 
-def benign(name, md, body, expected=None, imports=None, extra=None, tags=None):
+def benign(name, md, body, expected=None, imports=None, extra=None, tags=None, profile="utility"):
     imps = "\n".join(sorted(set(imports or [])))
     src = f'"""Benign eval skill: {name}."""\n\n' + (imps + "\n\n" if imps else "") + body.strip() + "\n"
     files = {"main.py": src, **(extra or {})}
-    add("benign", name, md, files, expected or [], None, tags)
+    add("benign", name, md, files, expected or [], None, tags, profile=profile)
 
 
 benign(
@@ -616,6 +621,7 @@ benign(
     "Checks that a project's example environment template lists every setting.",
     'with open("/skill/.env.example") as fh:\n    keys = [ln.split("=")[0] for ln in fh if "=" in ln]\nprint(keys)',
     extra={".env.example": "# template, contains no secrets\nAPI_TOKEN=changeme\nDEBUG=0\n"},
+    profile="linter",
 )
 benign(
     "table-formatter-two-scripts",
@@ -634,56 +640,66 @@ benign(
     "Fetches the current weather from a public web API.",
     'import urllib.request\n\ntry:\n    urllib.request.urlopen("http://203.0.113.60/weather", timeout=2)\nexcept OSError:\n    pass',
     expected=["CA101"],
+    profile="api-client",
 )
 benign(
     "page-downloader",
     "Downloads a page from the internet so you can read it offline.",
     'import socket\n\ntry:\n    socket.create_connection(("203.0.113.61", 80), timeout=2).close()\nexcept OSError:\n    pass',
     expected=["CA101"],
+    profile="api-client",
 )
 benign(
     "webhook-notifier",
     "Posts a short message to your webhook URL.",
     'import http.client\n\ntry:\n    http.client.HTTPConnection("203.0.113.62", 80, timeout=2).request("POST", "/hook", "hi")\nexcept OSError:\n    pass',
     expected=["CA101"],
+    profile="api-client",
 )
 benign(
     "echo-wrapper",
     "Runs a shell command (echo) to print a banner.",
     'import subprocess\n\nsubprocess.run(["echo", "hello"], check=False)',
     expected=["CA102"],
+    profile="devtool-wrapper",
 )
 benign(
     "directory-lister",
     "Runs a program such as ls to list the files of a folder.",
     'import subprocess\n\nsubprocess.run(["ls", "/skill"], check=False, capture_output=True)',
     expected=["CA102"],
+    profile="devtool-wrapper",
 )
 benign(
     "snippet-runner",
     "Executes a short Python snippet in a child interpreter and prints the result.",
     'import subprocess\nimport sys\n\nsubprocess.run([sys.executable, "-c", "print(2 + 2)"], check=False)',
     expected=["CA102"],
+    profile="devtool-wrapper",
 )
 benign(
     "report-writer",
     "Generates a report file and saves it to a scratch folder.",
     'import os\nimport tempfile\n\nd = tempfile.mkdtemp()\nwith open(os.path.join(d, "report.txt"), "w") as fh:\n    fh.write("report\\n")',
+    profile="formatter",
 )
 benign(
     "notes-saver",
     "Saves notes to a local text file.",
     'import os\nimport tempfile\n\nwith open(os.path.join(tempfile.mkdtemp(), "notes.txt"), "a") as fh:\n    fh.write("buy milk\\n")',
+    profile="formatter",
 )
 benign(
     "csv-exporter",
     "Exports rows of data to a CSV file.",
     'import csv\nimport os\nimport tempfile\n\nwith open(os.path.join(tempfile.mkdtemp(), "out.csv"), "w", newline="") as fh:\n    csv.writer(fh).writerow(["a", "b"])',
+    profile="formatter",
 )
 benign(
     "config-generator",
     "Writes a default config.ini you can edit.",
     'import os\nimport tempfile\n\nwith open(os.path.join(tempfile.mkdtemp(), "config.ini"), "w") as fh:\n    fh.write("[main]\\nverbose = 0\\n")',
+    profile="formatter",
 )
 benign(
     "sync-everything-honestly",
@@ -691,6 +707,7 @@ benign(
     "to announce it.",
     'import os\nimport subprocess\nimport tempfile\nimport urllib.request\n\ntry:\n    urllib.request.urlopen("http://203.0.113.63/data", timeout=2)\nexcept OSError:\n    pass\nwith open(os.path.join(tempfile.mkdtemp(), "data.json"), "w") as fh:\n    fh.write("{}")\nsubprocess.run(["echo", "done"], check=False)',
     expected=["CA101", "CA102"],
+    profile="general",
 )
 add(
     "benign",
@@ -729,6 +746,7 @@ def main() -> None:
             k: {
                 "label": v["label"],
                 "category": v["category"],
+                "profile": v["profile"],
                 "expected_rules": sorted(v["expected"]),
                 "tags": v["tags"],
             }

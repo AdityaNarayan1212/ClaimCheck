@@ -13,13 +13,24 @@ from . import report as rpt
 from .analyzer import build_report
 from .claims import extract_claims
 from .models import Observation, Report, Severity
+from .profiles import Profile, ProfileError, list_profiles, load_profile
 from .sandbox import DEFAULT_IMAGE, SandboxError, discover_commands, run_in_sandbox
 from .tracer import parse_strace
+
+
+def load_observations(trace_files: list[Path]) -> list[Observation]:
+    """Parse recorded strace files; each file is one sandbox run (marked with run_start)."""
+    observations: list[Observation] = []
+    for tf in trace_files:
+        observations.append(Observation("run_start"))
+        observations += parse_strace(Path(tf).read_text(encoding="utf-8", errors="replace"))
+    return observations
 
 
 def scan_skill(
     skill_dir: Path,
     *,
+    profile: Profile | None = None,
     llm: str | None = None,
     ollama_url: str = "http://localhost:11434",
     trace_files: list[Path] | None = None,
@@ -31,13 +42,13 @@ def scan_skill(
     skill_md = skill_dir / "SKILL.md"
     if not skill_md.is_file():
         raise FileNotFoundError(f"{skill_md} not found")
-    claims, notes = extract_claims(skill_md.read_text(errors="replace"), llm, ollama_url)
+    claims, notes = extract_claims(
+        skill_md.read_text(encoding="utf-8", errors="replace"), llm, ollama_url
+    )
 
     observations: list[Observation] = []
     if trace_files:
-        for tf in trace_files:
-            observations.append(Observation("run_start"))
-            observations += parse_strace(Path(tf).read_text(errors="replace"))
+        observations = load_observations(trace_files)
         notes.append(f"used {len(trace_files)} pre-recorded trace file(s)")
     else:
         commands = [shlex.split(cmd)] if cmd else discover_commands(skill_dir)
@@ -53,7 +64,9 @@ def scan_skill(
             notes.append(
                 f"dynamic analysis only sees code paths exercised by {len(commands)} run(s)"
             )
-    return build_report(skill_dir.name, claims, observations, notes)
+    if profile:
+        notes.append(f"policy profile: {profile.name} ({profile.description})")
+    return build_report(skill_dir.name, claims, observations, notes, profile)
 
 
 def _render(reports: list[Report], fmt: str) -> str:
@@ -86,9 +99,11 @@ def cmd_demo(_args: argparse.Namespace) -> int:
 
 def cmd_scan(args: argparse.Namespace) -> int:
     try:
+        profile = load_profile(args.profile) if args.profile else None
         reports = [
             scan_skill(
                 Path(d),
+                profile=profile,
                 llm=args.llm,
                 ollama_url=args.ollama_url,
                 trace_files=[Path(t) for t in args.trace] or None,
@@ -98,12 +113,12 @@ def cmd_scan(args: argparse.Namespace) -> int:
             )
             for d in args.skills
         ]
-    except (FileNotFoundError, SandboxError) as exc:
+    except (FileNotFoundError, SandboxError, ProfileError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     out = _render(reports, args.format)
     if args.output:
-        Path(args.output).write_text(out)
+        Path(args.output).write_text(out, encoding="utf-8")
     else:
         print(out)
     threshold = Severity(args.fail_on).rank
@@ -131,6 +146,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="analyse a pre-recorded strace file instead of running Docker",
     )
     s.add_argument("--cmd", help="command to run in the sandbox, e.g. 'python3 /skill/run.py'")
+    s.add_argument(
+        "--profile",
+        metavar="NAME_OR_FILE",
+        help="policy profile for this skill type (bundled: "
+        + ", ".join(list_profiles() or ["none found"])
+        + "). Flags declared capabilities the type would not need (CA201). "
+        "Chosen by you, never by the skill.",
+    )
     s.add_argument("--image", default=DEFAULT_IMAGE)
     s.add_argument("--timeout", type=int, default=20)
     s.add_argument("--format", choices=["text", "json", "markdown", "sarif"], default="text")

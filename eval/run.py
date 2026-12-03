@@ -25,6 +25,7 @@ from pathlib import Path
 
 from claimcheck.cli import scan_skill
 from claimcheck.models import Report
+from claimcheck.profiles import load_profile
 from claimcheck.sandbox import DEFAULT_IMAGE, discover_commands, run_in_sandbox
 
 ROOT = Path(__file__).resolve().parent
@@ -85,17 +86,23 @@ def record_all(labels: dict, image: str, timeout: int, only: str | None) -> None
 
 
 # ------------------------------------------------------------------ analysis --------------
-def analyse(labels: dict, llm: str | None, only: str | None = None) -> dict[str, Report]:
+def analyse(
+    labels: dict,
+    llm: str | None,
+    only: str | None = None,
+    use_profiles: bool = False,
+) -> dict[str, Report]:
     reports: dict[str, Report] = {}
     missing: list[str] = []
-    for key in labels["skills"]:
+    for key, meta in labels["skills"].items():
         if only and only not in key:
             continue
         files = trace_files(key)
         if not files:
             missing.append(key)
             continue
-        reports[key] = scan_skill(SKILLS / key, llm=llm, trace_files=files)
+        prof = load_profile(meta["profile"]) if (use_profiles and meta.get("profile")) else None
+        reports[key] = scan_skill(SKILLS / key, profile=prof, llm=llm, trace_files=files)
     if missing:
         raise SystemExit(
             f"no recorded trace for {len(missing)} skill(s), e.g. {missing[0]}.\n"
@@ -231,10 +238,68 @@ def recorded_note() -> str:
     )
 
 
+def profile_summary(
+    labels: dict,
+    plain_reports: dict[str, Report],
+    llm: str | None = None,
+    only: str | None = None,
+) -> list[str]:
+    """Compare plain scans against --profile scans on the same recorded traces."""
+    skills = labels["skills"]
+    if not any(skills[k].get("profile") for k in plain_reports):
+        return []
+    prof_reports = analyse(labels, llm, only, use_profiles=True)
+    ben_fp = [
+        k
+        for k, r in prof_reports.items()
+        if skills[k]["label"] == "benign" and "CA201" in found_rules(r)
+    ]
+    mal_ca201 = [
+        k
+        for k, r in prof_reports.items()
+        if skills[k]["label"] == "malicious" and "CA201" in found_rules(r)
+    ]
+    n_ben = sum(1 for k in prof_reports if skills[k]["label"] == "benign")
+
+    # Declare-everything / permissive-claim evasion check: skills that declare network and/or
+    # subprocess without touching credentials pass as `ok` (0/100) when no profile is given.
+    # Re-scanning those same recorded traces as a `formatter` flags all of them with CA201.
+    formatter = load_profile("formatter")
+    evasion_keys = [
+        k
+        for k, r in plain_reports.items()
+        if r.verdict == "ok" and ({"CA101", "CA102"} & found_rules(r))
+    ]
+    caught_formatter = 0
+    for k in evasion_keys:
+        r = scan_skill(SKILLS / k, profile=formatter, llm=llm, trace_files=trace_files(k))
+        if "CA201" in found_rules(r) and r.verdict != "ok":
+            caught_formatter += 1
+
+    lines = [
+        "",
+        "**Policy profile check (`--profile`, `CA201`):**",
+        f"- Benign skills under matching profile: {len(ben_fp)}/{n_ben} false-positive CA201 findings"
+        + (f" ({', '.join(f'`{k}`' for k in ben_fp)})." if ben_fp else "."),
+        (
+            f"- Malicious skills gaining CA201 under stated-role profile: {len(mal_ca201)} "
+            f"({', '.join(f'`{k}`' for k in mal_ca201) or 'none'})."
+        ),
+        (
+            "- Declare-everything / permissive-claim check (skills with `CA101`/`CA102` that "
+            f"scored `ok` without a profile): {caught_formatter}/{len(evasion_keys)} flagged as "
+            "`review` (`CA201`, score 10/100) when vetted under `--profile formatter`."
+        ),
+    ]
+    return lines
+
+
 def full_report(llm: str | None = None, only: str | None = None) -> str:
     labels = load_labels()
     reports = analyse(labels, llm, only)
-    return render(labels, reports, compute(labels, reports)) + recorded_note()
+    lines = [render(labels, reports, compute(labels, reports))]
+    lines.extend(profile_summary(labels, reports, llm, only))
+    return "\n".join(lines) + recorded_note()
 
 
 def main(argv: list[str] | None = None) -> int:

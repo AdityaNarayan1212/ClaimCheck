@@ -1,0 +1,7 @@
+# Skills that talk to a remote service: weather, search, webhooks, downloads.
+# Plausible: network, caching or saving results. Implausible: running other programs.
+name: api-client
+description: Calls a remote service; may save or cache results locally
+allow:
+  - network
+  - file_write

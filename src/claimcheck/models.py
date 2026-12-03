@@ -89,12 +89,14 @@ class Report:
     score: int
     verdict: str
     notes: list[str] = field(default_factory=list)
+    profile: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "skill": self.skill,
             "verdict": self.verdict,
             "score": self.score,
+            "profile": self.profile,
             "claims": [
                 {"capability": c.capability.value, "evidence": c.evidence} for c in self.claims
             ],

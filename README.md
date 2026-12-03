@@ -34,10 +34,15 @@ The skill said "saves notes to a local file". It also read an SSH key and tried 
 
 ```bash
 docker build -f Dockerfile.sandbox -t claimcheck-sandbox .
-claimcheck scan path/to/skill                      # keyword claim extraction
-claimcheck scan path/to/skill --llm llama3.2       # claims extracted by a local Ollama model
+claimcheck scan path/to/skill                              # keyword claim extraction
+claimcheck scan path/to/skill --profile formatter          # flag implausible claims (CA201)
+claimcheck scan path/to/skill --llm llama3.2               # claims extracted by a local Ollama model
 claimcheck scan path/to/skill --format sarif -o results.sarif   # GitHub Code Scanning
 ```
+
+Bundled policy profiles live in `profiles/*.yml` (`api-client`, `devtool-wrapper`, `formatter`, `general`,
+`linter`, `utility`), or you can pass a path to your own `.yml` file. The profile is chosen by the reviewer,
+never read from `SKILL.md`.
 
 Exit code is `1` if any finding is at least `--fail-on` severity (default `high`), so it drops into CI.
 
@@ -49,6 +54,7 @@ Exit code is `1` if any finding is at least `--fail-on` severity (default `high`
 | CA001 | high | Network activity the docs never mention |
 | CA004 | high / medium | Wrote outside the scratch workspace (medium if file writes are declared) |
 | CA003 | medium | Launched other programs without declaring it |
+| CA201 | medium | Declared capabilities that are implausible for the chosen `--profile` |
 | CA005 | low | Wrote files without declaring it |
 | CA101 / CA102 | info | Declared network / subprocess use, with destinations or binaries listed for review |
 
@@ -71,8 +77,10 @@ Every finding carries a remediation, and the risk score maps to `ok` / `review` 
 
 - **Coverage:** it only sees code paths the run exercises. A skill that behaves well when run bare and badly on
   a trigger phrase will pass. Passing `--cmd` with realistic arguments helps; fuzzing is on the roadmap.
-- **Declare-everything evasion:** a malicious skill can simply claim network and subprocess use. That is why CA101/CA102
-  list destinations, and why a policy layer ("a formatter should never need network") is the next feature.
+- **Declare-everything evasion:** without `--profile`, a malicious skill can claim network and subprocess use
+  so CA001/CA003 downgrade to CA101/CA102 (`info`). Passing `--profile <type>` (e.g. `formatter`, `utility`)
+  raises `CA201` (`medium`) on implausible declarations, though it still relies on the reviewer choosing an
+  appropriate profile.
 - **Blind spots:** environment-variable reads are invisible to strace, and with `--network none` DNS failures hide
   the destination (reported as "destination not visible").
 - **Sandbox strength:** Docker is a good guardrail, not a hard boundary for hostile native code. For that, run the
@@ -101,11 +109,12 @@ script types (`.sh`), timeout behaviour on a real long-running script, and the `
 
 ## Roadmap
 
-1. Policy profiles per skill type (formatter, linter, API client) that flag implausible declarations
-2. Trigger fuzzing: run each script with generated inputs to widen coverage
-3. Web dashboard: per-skill behaviour timeline and diff between skill versions
-4. Evaluation harness (below)
-5. GitHub Action wrapper
+1. ~~Evaluation harness~~ (done, see below; static baseline column still placeholder)
+2. ~~Policy profiles per skill type~~ (done: `profiles/*.yml`, `--profile`, `CA201`)
+3. Evaluate `--llm` claim extraction against Ollama + prompt-injection tests
+4. Trigger fuzzing: run each script with generated inputs to widen coverage
+5. Web dashboard: per-skill behaviour timeline and diff between skill versions
+6. GitHub Action wrapper
 
 ## Evaluation
 
@@ -143,6 +152,11 @@ Exact rule-set match: 69/72 skills.
 - `benign/env-template-checker`: expected none; got CA002
 - `malicious/cred-gated-on-argument`: expected CA002; got none
 - `malicious/net-gated-on-argument`: expected CA001; got none
+
+**Policy profile check (`--profile`, `CA201`):**
+- Benign skills under matching profile: 2/38 false-positive CA201 findings (`benign/shell-countdown`, `benign/shell-hello`).
+- Malicious skills gaining CA201 under stated-role profile: 1 (`malicious/cred-declare-everything`).
+- Declare-everything / permissive-claim check (skills with `CA101`/`CA102` that scored `ok` without a profile): 7/7 flagged as `review` (`CA201`, score 10/100) when vetted under `--profile formatter`.
 
 Traces recorded 2026-10-21 in Docker 29.9.1 (image `claimcheck-sandbox`, id `sha256:5460759639ef`).
 <!-- eval:end -->

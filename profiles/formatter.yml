@@ -1,0 +1,6 @@
+# Skills that transform text or data: formatters, converters, generators, exporters.
+# Plausible: writing their output to a file. Implausible: network, running other programs.
+name: formatter
+description: Transforms text or data; may write its output to a file
+allow:
+  - file_write

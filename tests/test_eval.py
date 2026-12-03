@@ -167,3 +167,10 @@ def test_invariant_ca002_never_downgraded_in_dataset():
     r = reports["malicious/cred-declare-everything"]
     assert "CA002" in run.found_rules(r)
     assert r.verdict == "do-not-install"
+
+
+def test_profile_eval_catches_evasion_and_reports_findings():
+    out = run.full_report()
+    assert "Benign skills under matching profile:" in out
+    assert "`malicious/cred-declare-everything`" in out
+    assert "7/7 flagged as `review` (`CA201`, score 10/100)" in out

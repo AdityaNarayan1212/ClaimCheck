@@ -1,0 +1,5 @@
+# Pure computation: calculators, counters, converters, checkers, generators of values.
+# Nothing it does needs network, other programs or writing files.
+name: utility
+description: Pure computation on its input; needs no network, no other programs, no file writes
+allow: []
